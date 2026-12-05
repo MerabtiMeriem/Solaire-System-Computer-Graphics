@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstdio>
+#include "lighting.h"
 
 // Bibliothèque pour charger les images (jpg, png...)
 #define STB_IMAGE_IMPLEMENTATION
@@ -48,9 +49,9 @@ float colors[8][3] = {
     {0.8f, 0.6f, 0.4f}, {0.8f, 0.7f, 0.5f}, {0.3f, 0.8f, 0.9f}, {0.1f, 0.2f, 0.8f}
 };
 
-// Étoiles du fond
-const int NB_STARS = 1500;
-float stars[NB_STARS][3];
+GLUquadric* skyQuad = nullptr;   // quadrique réservée au ciel
+GLuint skyTexture = 0;
+
 
 // ---------------------------------------------------------------
 // Textures
@@ -104,6 +105,7 @@ void loadAllTextures()
     };
 
     sunTexture = loadTexture("assets/texture/2k_sun.jpg");
+    skyTexture = loadTexture("assets/texture/2k_stars_milky_way.jpg");
 
     for (int i = 0; i < 8; i++)
         planetTextures[i] = loadTexture(files[i]);
@@ -113,35 +115,23 @@ void loadAllTextures()
 // Initialisation
 // ---------------------------------------------------------------
 
-void initStars()
-{
-    std::srand(42);   // même ciel à chaque lancement
-
-    for (int i = 0; i < NB_STARS; i++)
-    {
-        // Point aléatoire sur une grande sphère de rayon 400
-        float a = 2.0f * PI * (std::rand() / (float)RAND_MAX);
-        float b = std::acos(2.0f * (std::rand() / (float)RAND_MAX) - 1.0f);
-
-        stars[i][0] = 400.0f * std::sin(b) * std::cos(a);
-        stars[i][1] = 400.0f * std::cos(b);
-        stars[i][2] = 400.0f * std::sin(b) * std::sin(a);
-    }
-}
-
 void initOpenGL()
 {
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glEnable(GL_DEPTH_TEST);
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 
+    skyQuad = gluNewQuadric();
+    gluQuadricTexture(skyQuad, GL_TRUE);
+    gluQuadricOrientation(skyQuad, GLU_INSIDE);
     // Prépare l'objet "quadrique" avec les coordonnées de texture
     quad = gluNewQuadric();
     gluQuadricTexture(quad, GL_TRUE);
-    gluQuadricNormals(quad, GLU_SMOOTH);   // utile pour la lumière plus tard
+    // --- Paramètres de la lumière (l'éclairage reste ÉTEINT globalement) ---
+    initLighting()
+            
 
     loadAllTextures();
-    initStars();
 }
 
 // Configure la projection en perspective
@@ -198,18 +188,6 @@ void drawTexturedSphere(float radius, GLuint texture, const float color[3])
     glDisable(GL_TEXTURE_2D);
 }
 
-// Fond d'étoiles
-void drawStars()
-{
-    glDisable(GL_TEXTURE_2D);
-    glColor3f(0.9f, 0.9f, 0.9f);
-    glPointSize(1.5f);
-
-    glBegin(GL_POINTS);
-    for (int i = 0; i < NB_STARS; i++)
-        glVertex3fv(stars[i]);
-    glEnd();
-}
 
 // Orbites : maintenant dans le plan horizontal XZ (y = 0)
 void drawOrbits()
@@ -248,6 +226,10 @@ void drawSun()
 
 void drawPlanets()
 {
+    GLfloat lightPosition[] = { 0.0f, 0.0f, 0.0f, 1.0f };
+    glLightfv(GL_LIGHT0, GL_POSITION, lightPosition);
+
+    glEnable(GL_LIGHTING);
     for (int i = 0; i < 8; i++)
     {
         glPushMatrix();
@@ -278,6 +260,34 @@ void drawPlanets()
 
         glPopMatrix();
     }
+    glDisable(GL_LIGHTING);   
+}
+
+// Fond étoilé : sphère géante centrée sur la caméra
+void drawSkybox()
+{
+    if (skyTexture == 0) return;
+
+    glPushAttrib(GL_ENABLE_BIT | GL_DEPTH_BUFFER_BIT);
+    glPushMatrix();
+
+    // Garde la rotation de la caméra, supprime sa translation
+    float m[16];
+    glGetFloatv(GL_MODELVIEW_MATRIX, m);
+    m[12] = m[13] = m[14] = 0.0f;
+    glLoadMatrixf(m);
+
+    glDisable(GL_LIGHTING);
+    glDepthMask(GL_FALSE);
+    glEnable(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D, skyTexture);
+    glColor3f(1.0f, 1.0f, 1.0f);
+
+    glRotatef(-90.0f, 1.0f, 0.0f, 0.0f);   // pôles sur l'axe Y
+    gluSphere(skyQuad, 500.0, 60, 60);
+
+    glPopMatrix();
+    glPopAttrib();
 }
 
 void display()
@@ -287,9 +297,9 @@ void display()
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
 
-    camera.applyView();
+    camera.applyView();   
 
-    drawStars();
+    drawSkybox();   
     drawOrbits();
     drawSun();
     drawPlanets();

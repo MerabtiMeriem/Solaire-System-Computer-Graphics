@@ -13,6 +13,7 @@ add_executable(ComputerGraphics
     src/main.cpp
     src/camera.cpp
     src/solarSystem.cpp
+    src/lighting.cpp
 )
 
 target_include_directories(ComputerGraphics PRIVATE
